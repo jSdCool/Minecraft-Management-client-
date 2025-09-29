@@ -32,11 +32,8 @@
       "kick_player": {
         "type": "object",
         "properties": {
-          "players": {
-            "type": "array",
-            "items": {"$ref": "#/components/schemas/player"}
-          },
-          "message": {"$ref": "#/components/schemas/message"}
+          "message": {"$ref": "#/components/schemas/message"},
+          "player": {"$ref": "#/components/schemas/player"}
         }
       },
       "game_type": {

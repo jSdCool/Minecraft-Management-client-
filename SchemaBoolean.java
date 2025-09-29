@@ -11,12 +11,18 @@ public class SchemaBoolean extends SchemaObject{
   boolean enabled = false;
   
   public void draw(){
-    check.draw();
     if(enabled){
-      check.setColor(0xFFFA0008,0);
-    }else{
-      check.setColor(255,0);
+      ui.getSource().stroke(255,0,0);
+      ui.getSource().strokeWeight(4);
+      ui.getSource().line(check.x,check.y+check.lengthY/2,check.x+check.lengthX/2,check.y+check.lengthY);
+      ui.getSource().line(check.x+check.lengthX,check.y,check.x+check.lengthX/2,check.y+check.lengthY);
     }
+    check.draw();
+    //if(enabled){
+    //  check.setColor(0xFFFA0008,0);
+    //}else{
+    //  check.setColor(255,0);
+    //}
   }
   
   //for objects and array the top is moved to the next line and for non composit types it is the same line

@@ -1,3 +1,6 @@
+import java.security.*;
+import javax.net.ssl.*;
+import java.security.cert.X509Certificate;
 void setup(){
   size(1280,720, P3D);
   textSize(50);
@@ -18,14 +21,23 @@ void setup(){
     startEnterIp.setContence(storedCredentials.getString("ip"));
     startEnterPort.setContence(storedCredentials.getInt("port")+"");
     startEnterToken.setContence(storedCredentials.getString("token"));
+    if(!storedCredentials.isNull("useTLS")){
+      allowAllCerts = storedCredentials.getBoolean("allow_all_certs");
+      useTLS = storedCredentials.getBoolean("useTLS");
+    }
   }
   
   
   startIpText = new UiText(ui, "Server Address:",100,175,40, LEFT, CENTER);
   startPortText = new UiText(ui, "Port:",100,275,40,LEFT, CENTER);
-  startTokenText = new UiText(ui, "Secret",100,375,40,LEFT, CENTER);
+  startTokenText = new UiText(ui, "Secret:",100,375,40,LEFT, CENTER);
+  useTLSText = new UiText(ui, "Use TLS",160,585,40,LEFT, CENTER);
+  allowAllCertsText = new UiText(ui, "Allow self signed certs",160,645,40,LEFT, CENTER);
   
   connectButton = new UiButton(ui, 100,500,600,50,"Connect" ,255, #D541DE);
+  
+  useTLSButton = new UiButton(ui, 100,560,50,50,255, 0);
+  allowAllCertsButton = new UiButton(ui, 100,620,50,50, 255, 0);
   
   sendButton = new UiButton(ui,15,10,100,20, "Send",255,0);
   
@@ -38,11 +50,15 @@ void setup(){
 WebSocketConnection socket;
 
 final int DISCOVER_COMMAND_ID = -666;
+final int OUTPUT_TEXT_SIZE = 25;
 final JSONObject DISCOVER_COMMAND = parseJSONObject("{\"method\": \"rpc.discover\", \"id\": "+DISCOVER_COMMAND_ID+"}");
 
 JSONObject discovery, storedCredentials;
 
 ArrayList<ServerMethod> serverMethods = new ArrayList<>();
+ArrayList<Notification> notifications = new ArrayList<>();
+ArrayList<String> resultText = new ArrayList<>();
+HashMap<Integer,String> methodIdMap = new HashMap<>();
 ServerMethod workingCommand = null;
 
 enum Menu {
@@ -54,10 +70,12 @@ Menu currentMenu = Menu.START_SCREEN;
 
 UiFrame ui;
 UiTextBox startEnterIp,startEnterPort,startEnterToken;
-UiText startIpText, startPortText, startTokenText;
-UiButton connectButton, sendButton;
+UiText startIpText, startPortText, startTokenText, useTLSText, allowAllCertsText;
+UiButton connectButton, sendButton, useTLSButton, allowAllCertsButton;
 
 boolean discoveryReaddy = false;
+boolean useTLS = true;
+boolean allowAllCerts = false;
 int scrollValue = 0;
 int nextMessageId = 0;
 
@@ -72,6 +90,21 @@ void draw(){
     startPortText.draw();
     startTokenText.draw();
     connectButton.draw();
+    useTLSButton.draw();
+    allowAllCertsButton.draw();
+    useTLSText.draw();
+    allowAllCertsText.draw();
+    
+    stroke(255,0,0);
+    strokeWeight(5);
+    if(useTLS){
+      line(useTLSButton.x,useTLSButton.y+useTLSButton.lengthY/2,useTLSButton.x+useTLSButton.lengthX/2,useTLSButton.y+useTLSButton.lengthY);
+      line(useTLSButton.x+useTLSButton.lengthX,useTLSButton.y,useTLSButton.x+useTLSButton.lengthX/2,useTLSButton.y+useTLSButton.lengthY);
+    }
+    if(allowAllCerts){
+      line(allowAllCertsButton.x,allowAllCertsButton.y+allowAllCertsButton.lengthY/2,allowAllCertsButton.x+allowAllCertsButton.lengthX/2,allowAllCertsButton.y+allowAllCertsButton.lengthY);
+      line(allowAllCertsButton.x+allowAllCertsButton.lengthX,allowAllCertsButton.y,allowAllCertsButton.x+allowAllCertsButton.lengthX/2,allowAllCertsButton.y+allowAllCertsButton.lengthY);
+    }
   } else if(currentMenu == Menu.CONNECTING){
     fill(255,0,0);
     textSize(70);
@@ -92,13 +125,47 @@ void draw(){
         textAlign(LEFT,TOP);
         float textWidth = textWidth(workingCommand.getParamName()+":  ");
         strokeWeight(1);
+        stroke(0);
         rect(15,40+45*serverMethods.size()-5,textWidth + param.getWidth() + 10, param.getHeight()+10);
         fill(0);
         text(workingCommand.getParamName()+":",15,40+45*serverMethods.size());
         param.draw();
       }
     }
-    sendButton.draw();
+    if(workingCommand !=null){
+      sendButton.draw();
+      textSize(20);
+      textAlign(LEFT,TOP);
+      fill(0);
+      text(workingCommand.getName(),130,10+45*serverMethods.size());
+    }
+    
+    float outputYPos = calculateNonResultHeight() + 30;
+    fill(0);
+    textAlign(LEFT, TOP);
+    textSize(OUTPUT_TEXT_SIZE);
+    for(String line : resultText){
+      text(line,10,outputYPos);
+      outputYPos += OUTPUT_TEXT_SIZE;
+    }
+    
+    camera();
+    //scroll bar
+    fill(0,80);
+    rect(width-20,0,20,height);
+    fill(#5A5A5A);
+    rect(width-20,-scrollValue/calculateMaxScrollValue()*(height-10),20,10);
+    
+    for(int i=0;i<notifications.size();i++){
+      notifications.get(i).draw(i,g);
+    }
+    
+    for(int i=0;i<notifications.size();i++){
+      if(notifications.get(i).tooOld(millis())){
+        notifications.remove(i);
+        i--;
+      }
+    }
   }
 }
 
@@ -112,12 +179,27 @@ void mouseClicked(){
       currentMenu = Menu.CONNECTING;
       thread("connectToServer");
     }
+    
+    if(useTLSButton.isMouseOver()){
+      useTLS = !useTLS;
+    }
+    
+    if(allowAllCertsButton.isMouseOver()){
+      allowAllCerts = !allowAllCerts;
+    }
   } else if(currentMenu == Menu.CONNECTING){
     
   } else if(currentMenu == Menu.MANAGE){
     if(!socket.isConnected()){
       currentMenu = Menu.START_SCREEN;
     }
+    
+    if(mouseX > width-20 && mouseX <= width){
+      float screenPercent = 1.0*mouseY/height;
+      scrollValue = -(int)(calculateMaxScrollValue() *screenPercent);
+      return;
+    }
+    
     mouseY -= scrollValue;
     if(discoveryReaddy){
       for(ServerMethod sm: serverMethods){
@@ -148,12 +230,14 @@ void mouseClicked(){
         JSONObject payload = new JSONObject();
         payload.setString("method",workingCommand.getName());
         payload.setInt("id", nextMessageId);
+        methodIdMap.put(nextMessageId, workingCommand.getName());
         nextMessageId ++;
         JSONArray params = new JSONArray();
         SchemaArray.jsonArrayAppendUnknown(params,raw_params);
         if(params.size() > 0){
           payload.setJSONArray("params",params);
         }
+        
         socket.send(payload);
         //println(raw_params);
       }
@@ -212,9 +296,24 @@ void keyTyped(){
   }
 }
 
+void mouseDragged(){
+  if(currentMenu == Menu.MANAGE){
+    if(mouseX > width-20 && mouseX <= width){
+      float screenPercent = 1.0*mouseY/height;
+      scrollValue = -(int)(calculateMaxScrollValue() *screenPercent);
+      return;
+    }
+  }
+}
+
 void connectToServer(){
   try{
-    socket = new WebSocketConnection(startEnterIp.getContence(),Integer.parseInt(startEnterPort.getContence()),startEnterToken.getContence(),false, (data) -> processResponse(data));
+    if(allowAllCerts){
+      SSLContext context = setupSslVerificationBypass();
+      socket = new WebSocketConnection(startEnterIp.getContence(),Integer.parseInt(startEnterPort.getContence()),startEnterToken.getContence(),useTLS, (data) -> processResponse(data), context);
+    } else{
+      socket = new WebSocketConnection(startEnterIp.getContence(),Integer.parseInt(startEnterPort.getContence()),startEnterToken.getContence(),useTLS, (data) -> processResponse(data));
+    }
     
     socket.send(DISCOVER_COMMAND);
     
@@ -223,6 +322,8 @@ void connectToServer(){
     storedCredentials.setString("ip",startEnterIp.getContence());
     storedCredentials.setInt("port",Integer.parseInt(startEnterPort.getContence()));
     storedCredentials.setString("token",startEnterToken.getContence());
+    storedCredentials.setBoolean("allow_all_certs",allowAllCerts);
+    storedCredentials.setBoolean("useTLS",useTLS);
     saveJSONObject(storedCredentials,"creds.json");
   } catch (Exception e){
     currentMenu = Menu.START_SCREEN;
@@ -244,7 +345,19 @@ void processResponse(JSONObject data){
     discovery = data.getJSONObject("result");
     //parse the discovery tree
     parseDiscovery();
-  } else {
+  } else if (id == -1 && !data.isNull("method")){
+    notifications.add(new Notification(data,millis()));
+  } else if(id != -1){
+    Object result = data.get("result");
+    String resultString = result.toString();
+    String[] resultLines = resultString.split("\n");
+    resultText.add(id+") "+methodIdMap.get(id));
+    for(String line:resultLines){
+      resultText.add(line);
+    }
+    resultText.add("");
+    methodIdMap.remove(methodIdMap);
+  }else {
     println(data);
   }
 }
@@ -284,15 +397,21 @@ void exit(){
 }
 
 float calculateMaxScrollValue(){
-  float paramsHeight = 0;
   float outputHeight = 0;
+  outputHeight = OUTPUT_TEXT_SIZE * resultText.size();
+  return calculateNonResultHeight() + outputHeight;
+}
+
+float calculateNonResultHeight(){
+  float paramsHeight = 0;
+  
   if(workingCommand != null){
     SchemaObject param = workingCommand.getParameterSchema();
       if(param != null){
         paramsHeight = param.getHeight();
       }
   }
-  return serverMethods.size()*40+100 + paramsHeight + outputHeight;
+  return serverMethods.size()*45 + 50+ paramsHeight;
 }
 
 void recalculateInputPositions(){
@@ -305,4 +424,28 @@ void recalculateInputPositions(){
       param.setTop(40+45*serverMethods.size());
     }
   }
+}
+
+SSLContext setupSslVerificationBypass(){
+  TrustManager[] trustAllCerts = new TrustManager[]{
+    new X509TrustManager() {
+      public java.security.cert.X509Certificate[] getAcceptedIssuers() {
+          return new java.security.cert.X509Certificate[0];
+      }
+
+      public void checkClientTrusted(X509Certificate[] certs, String authType) {
+      }
+
+      public void checkServerTrusted(X509Certificate[] certs, String authType) {
+      }
+    }
+  };
+  try{
+    SSLContext sc = SSLContext.getInstance("TLS");
+    sc.init(null, trustAllCerts, new java.security.SecureRandom());
+    return sc;
+  } catch(Throwable e){
+    e.printStackTrace();
+  }
+  return null;
 }

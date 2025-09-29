@@ -7,6 +7,7 @@ import java.nio.ByteBuffer;
 import processing.data.JSONObject;
 import processing.core.PApplet;
 import java.io.StringReader;
+import javax.net.ssl.SSLContext;
 
 public class WebSocketConnection{
   
@@ -20,6 +21,20 @@ public class WebSocketConnection{
   
   public WebSocketConnection(String ipAddress, int port, String authToken, boolean useTLS, DataCallback callback){
     WebSocket.Builder webSocketBuilder = HttpClient.newHttpClient().newWebSocketBuilder();
+    webSocketBuilder.header("Authorization","Bearer "+ authToken);
+    this.callBack = callback;
+    try{
+      CompletableFuture<WebSocket> cfs = webSocketBuilder.buildAsync(new URI((useTLS ? "wss://": "ws://") + ipAddress+":"+port), new HandleWSocket());
+      ws = cfs.get();
+    }catch(Exception e){
+      throw new RuntimeException("Exeception while building web socket",e);
+    }
+    
+  }
+  
+  public WebSocketConnection(String ipAddress, int port, String authToken, boolean useTLS, DataCallback callback, SSLContext sslContext){
+    HttpClient httpClient = HttpClient.newBuilder().sslContext(sslContext).build();
+    WebSocket.Builder webSocketBuilder = httpClient.newWebSocketBuilder();
     webSocketBuilder.header("Authorization","Bearer "+ authToken);
     this.callBack = callback;
     try{
