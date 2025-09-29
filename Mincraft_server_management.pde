@@ -1,6 +1,7 @@
 import java.security.*;
 import javax.net.ssl.*;
 import java.security.cert.X509Certificate;
+import java.io.CharArrayWriter;
 void setup(){
   size(1280,720, P3D);
   textSize(50);
@@ -78,6 +79,7 @@ boolean useTLS = true;
 boolean allowAllCerts = false;
 int scrollValue = 0;
 int nextMessageId = 0;
+String errorText = "";
 
 void draw(){
   background(200);
@@ -105,6 +107,11 @@ void draw(){
       line(allowAllCertsButton.x,allowAllCertsButton.y+allowAllCertsButton.lengthY/2,allowAllCertsButton.x+allowAllCertsButton.lengthX/2,allowAllCertsButton.y+allowAllCertsButton.lengthY);
       line(allowAllCertsButton.x+allowAllCertsButton.lengthX,allowAllCertsButton.y,allowAllCertsButton.x+allowAllCertsButton.lengthX/2,allowAllCertsButton.y+allowAllCertsButton.lengthY);
     }
+    
+    fill(255,0,0);
+    textSize(10);
+    textAlign(LEFT,TOP);
+    text(errorText,720,40);
   } else if(currentMenu == Menu.CONNECTING){
     fill(255,0,0);
     textSize(70);
@@ -327,10 +334,15 @@ void connectToServer(){
     saveJSONObject(storedCredentials,"creds.json");
   } catch (Exception e){
     currentMenu = Menu.START_SCREEN;
+    CharArrayWriter stackWriter = new CharArrayWriter();
     e.printStackTrace();
+    e.printStackTrace(new PrintWriter(stackWriter));
     if(socket!= null && socket.isConnected()){
       socket.close();
     }
+    errorText = stackWriter.toString();
+    errorText = errorText.replaceAll("\t","  ");
+    saveStrings("connect_fail.err",new String[]{errorText});
   }
 }
 
