@@ -23,6 +23,7 @@ public class SchemaObject{
   @param rawSchema  The raw json scheam that has allready had any refrences fully resolved
   */
   private SchemaObject(JSONObject rawSchema, UiFrame ui){
+    //System.out.println("==========");
     //System.out.println("Parsing schema object: "+rawSchema);
     Set<String> jsonKeys = rawSchema.keys();
     for(String key: jsonKeys){
@@ -135,6 +136,10 @@ public class SchemaObject{
   public static SchemaObject parseSchema(JSONObject rawSchema, UiFrame ui){
     //so apperently the typed_game_rule schmea contains a field named type that is in fact a json object, so we need to be prepaired for that
     String type = null;
+    Object typetype = rawSchema.get("type");
+    if(typetype instanceof JSONArray){//if for some horrible reason the type is an array. the only multy type in game curerny is int or bool so use that
+      return new SchemaIntOrBoolean(ui);
+    }
     try{
       type = rawSchema.getString("type");
     } catch(Exception e){} //if type is a field and not the type of this object then we need to catch an exception here
@@ -150,6 +155,8 @@ public class SchemaObject{
         return new SchemaInt(ui);
       case "string":
         return new SchemaString(ui);
+      case "object":
+        return new SchemaObject(rawSchema.getJSONObject("properties"), ui);
       default:
         return new SchemaObject(rawSchema, ui);
     }

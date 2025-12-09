@@ -360,6 +360,7 @@ void processResponse(JSONObject data){
   } else if (id == -1 && !data.isNull("method")){
     notifications.add(new Notification(data,millis()));
   } else if(id != -1){
+    println(data);
     Object result = data.get("result");
     String resultString = result.toString();
     String[] resultLines = resultString.split("\n");

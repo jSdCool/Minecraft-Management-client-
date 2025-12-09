@@ -98,7 +98,7 @@ public class Notification{
         if(true){
           JSONArray params = data.getJSONArray("params");
           JSONObject gamerule = params.getJSONObject(0);
-          notificationText = "Updated game rule "+gamerule.getString("key")+" to "+gamerule.getString("value");
+          notificationText = "Updated game rule "+gamerule.getString("key")+" to "+gamerule.get("value");
         }
         break;
       case "notification/server/status":
